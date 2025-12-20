@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GJSON Pathfinder Demo</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>GJSON Pathfinder</h1>
+            <p class="subtitle">Click anywhere in the JSON to generate GJSON paths</p>
+        </header>
+
+        <div class="content">
+            <div class="editor-section">
+                <div class="section-header">
+                    <label for="json-input">JSON Input</label>
+                    <div class="section-actions">
+                        <button id="format-btn" class="secondary-btn">Format</button>
+                        <button id="clear-btn" class="secondary-btn">Clear</button>
+                        <button id="example-btn" class="secondary-btn">Load Example</button>
+                    </div>
+                </div>
+                <textarea id="json-input" spellcheck="false" placeholder='Enter JSON here, e.g., {"name": "Tom", "age": 37}'>{
+  "name": {"first": "Tom", "last": "Anderson"},
+  "age": 37,
+  "children": ["Sara", "Alex", "Jack"],
+  "fav.movie": "Deer Hunter",
+  "friends": [
+    {"first": "Dale", "last": "Murphy", "age": 44, "nets": ["ig", "fb", "tw"]},
+    {"first": "Roger", "last": "Craig", "age": 68, "nets": ["fb", "tw"]},
+    {"first": "Jane", "last": "Murphy", "age": 47, "nets": ["ig", "tw"]}
+  ]
+}</textarea>
+            </div>
+
+            <div class="results-section">
+                <div class="section-header">
+                    <h3>Generated Paths</h3>
+                    <div class="options">
+                        <label class="checkbox">
+                            <input type="checkbox" id="opt-pipe">
+                            Pipe form
+                        </label>
+                        <label class="checkbox">
+                            <input type="checkbox" id="opt-query">
+                            Query templates
+                        </label>
+                    </div>
+                </div>
+                <div id="path-results" class="path-results">
+                    <div class="placeholder">
+                        Click anywhere in the JSON to see paths
+                    </div>
+                </div>
+            </div>
+
+            <!-- GJSON Playground Section -->
+            <div class="playground-section">
+                <div class="section-header">
+                    <h3>GJSON Playground</h3>
+                    <span class="playground-hint">Try any GJSON path</span>
+                </div>
+                <div class="playground-body">
+                    <div class="playground-input-group">
+                        <input
+                            type="text"
+                            id="manual-path-input"
+                            placeholder='e.g., name.first, children.#, friends.#(age>40).last'
+                            spellcheck="false"
+                        />
+                    </div>
+                    <div id="playground-result" class="playground-result"></div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>
+                An extension of the <a href="https://github.com/tidwall/gjson" target="_blank">GJSON</a> library
+                | <a href="https://github.com/tidwall/gjson/blob/master/SYNTAX.md" target="_blank">Path Syntax Documentation</a>
+            </p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
