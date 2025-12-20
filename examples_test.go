@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/gjson/pathfinder"
+	"github.com/sadekin/gjson-Pathfinder"
 )
 
 // Example demonstrates basic usage of Pathfinder
@@ -15,7 +15,7 @@ func Example() {
 
 	// Click on "Tom" (inside the value)
 	offset := strings.Index(json, "Tom")
-	result, err := pathfinder.Pick(json, offset)
+	result, err := pathfinder.Find(json, offset)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func Example_nested() {
 
 	// Click on "Anderson" (offset around 39)
 	offset := 39
-	result, err := pathfinder.Pick(json, offset)
+	result, err := pathfinder.Find(json, offset)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func Example_array() {
 
 	// Click on "Alex" (offset 22)
 	offset := 22
-	result, err := pathfinder.Pick(json, offset)
+	result, err := pathfinder.Find(json, offset)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func Example_specialCharacters() {
 
 	// Click on "Deer Hunter" (offset around 21)
 	offset := 21
-	result, err := pathfinder.Pick(json, offset)
+	result, err := pathfinder.Find(json, offset)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func Example_withOptions() {
 		PreferArrayQueries:    false,
 	}
 
-	result, err := pathfinder.PickWithOptions(json, offset, opts)
+	result, err := pathfinder.FindWithOptions(json, offset, opts)
 	if err != nil {
 		log.Fatal(err)
 	}

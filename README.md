@@ -1,6 +1,6 @@
 # GJSON Pathfinder
 
-Pathfinder is a companion package for [GJSON](https://github.com/tidwall/gjson) that generates valid GJSON paths from character offsets in raw JSON text. This enables click-to-path functionality for UIs, editors, and development tools.
+Pathfinder is an open-source extension for [GJSON](https://github.com/tidwall/gjson) that generates valid GJSON paths from character offsets in raw JSON text. This project is maintained in its own repository (it is not part of the GJSON library) and enables click-to-path functionality for UIs, editors, and development tools.
 
 ## Features
 
@@ -14,7 +14,7 @@ Pathfinder is a companion package for [GJSON](https://github.com/tidwall/gjson) 
 ## Installation
 
 ```bash
-go get github.com/tidwall/gjson/pathpicker
+go get github.com/sadekin/gjson-Pathfinder
 ```
 
 ## Quick Start
@@ -27,7 +27,7 @@ import (
     "log"
 
     "github.com/tidwall/gjson"
-    "github.com/tidwall/gjson/pathpicker"
+    "github.com/sadekin/gjson-Pathfinder"
 )
 
 func main() {
@@ -36,7 +36,7 @@ func main() {
     // User clicks at position 15 (inside "Tom")
     offset := 15
 
-    result, err := pathpicker.Pick(json, offset)
+    result, err := pathfinder.Find(json, offset)
     if err != nil {
         log.Fatal(err)
     }
@@ -57,7 +57,7 @@ func main() {
 json := `{"name":{"first":"Tom","last":"Anderson"}}`
 offset := 24  // Inside "Tom"
 
-result, err := pathpicker.Pick(json, offset)
+result, err := pathfinder.Find(json, offset)
 // result.Path == "name.first"
 ```
 
@@ -67,7 +67,7 @@ result, err := pathpicker.Pick(json, offset)
 json := `{"children":["Sara","Alex","Jack"]}`
 offset := 22  // Inside "Alex"
 
-result, err := pathpicker.Pick(json, offset)
+result, err := pathfinder.Find(json, offset)
 // result.Path == "children.1"
 ```
 
@@ -77,7 +77,7 @@ result, err := pathpicker.Pick(json, offset)
 json := `{"fav.movie":"Deer Hunter"}`
 offset := 21  // Inside "Deer Hunter"
 
-result, err := pathpicker.Pick(json, offset)
+result, err := pathfinder.Find(json, offset)
 // result.Path == "fav\.movie" (dot is escaped)
 
 // Verify it works with GJSON
@@ -90,8 +90,8 @@ value := gjson.Get(json, result.Path)  // "Deer Hunter"
 json := `{"friends":[{"first":"Dale","last":"Murphy"}]}`
 offset := 27  // Inside "Dale"
 
-opts := pathpicker.DefaultOptions()
-result, err := pathpicker.PickWithOptions(json, offset, opts)
+opts := pathfinder.DefaultOptions()
+result, err := pathfinder.FindWithOptions(json, offset, opts)
 
 // Primary path
 fmt.Println(result.Path)  // "friends.0.first"
@@ -110,7 +110,7 @@ for _, alt := range result.Alternatives {
 
 ### Main Functions
 
-#### `Pick(json string, offset int) (*PathResult, error)`
+#### `Find(json string, offset int) (*PathResult, error)`
 
 Generate GJSON paths for the element at the given offset using default options.
 
@@ -118,7 +118,7 @@ Generate GJSON paths for the element at the given offset using default options.
 - **offset**: Character offset (0-indexed byte position)
 - **Returns**: PathResult with primary path and alternatives
 
-#### `PickWithOptions(json string, offset int, opts Options) (*PathResult, error)`
+#### `FindWithOptions(json string, offset int, opts Options) (*PathResult, error)`
 
 Generate paths with custom configuration.
 
@@ -152,10 +152,10 @@ Pathfinder includes an interactive web demo:
 ```go
 package main
 
-import "github.com/tidwall/gjson/pathpicker"
+import "github.com/sadekin/gjson-Pathfinder"
 
 func main() {
-    pathpicker.RunServer()
+    pathfinder.RunServer()
     // Open http://localhost:8080/ui/ in your browser
 }
 ```
@@ -163,7 +163,7 @@ func main() {
 Or customize the server:
 
 ```go
-err := pathpicker.ServeHTTP("localhost:3000")
+err := pathfinder.ServeHTTP("localhost:3000")
 ```
 
 The demo UI allows you to:
@@ -234,18 +234,17 @@ BenchmarkGeneratePath-8        2000000      800 ns/op
 
 Run tests:
 ```bash
-cd pathpicker
-go test -v
+go test -v ./...
 ```
 
 Run benchmarks:
 ```bash
-go test -bench=.
+go test -bench=. ./...
 ```
 
 ## Contributing
 
-Pathfinder is part of the GJSON ecosystem. Contributions welcome!
+Pathfinder is an open-source extension for GJSON. Contributions welcome!
 
 ## License
 
@@ -259,4 +258,4 @@ Pathfinder uses the same license as GJSON (MIT).
 
 ## Credits
 
-Created as an extension to GJSON by Josh Baker.
+Created as a community extension for GJSON.

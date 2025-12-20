@@ -14,15 +14,15 @@ import (
 //go:embed ui/*
 var uiFiles embed.FS
 
-// PickRequest represents the JSON request body for the /api/pick endpoint
-type PickRequest struct {
+// FindRequest represents the JSON request body for the /api/find endpoint
+type FindRequest struct {
 	JSON    string  `json:"json"`
 	Offset  int     `json:"offset"`
 	Options Options `json:"options"`
 }
 
-// PickResponse represents the JSON response for the /api/pick endpoint
-type PickResponse struct {
+// FindResponse represents the JSON response for the /api/find endpoint
+type FindResponse struct {
 	Path         string            `json:"path"`
 	Alternatives []PathAlternative `json:"alternatives"`
 	Error        string            `json:"error,omitempty"`
@@ -41,13 +41,13 @@ type TestResponse struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// ServeHTTP starts an HTTP server on the specified address serving the PathPicker demo UI.
+// ServeHTTP starts an HTTP server on the specified address serving the Pathfinder demo UI.
 func ServeHTTP(addr string) error {
 	// Serve static files from embedded filesystem
 	http.Handle("/", http.FileServer(http.FS(uiFiles)))
 
-	// API endpoint: Pick paths from offset
-	http.HandleFunc("/api/pick", handlePick)
+	// API endpoint: Find paths from offset
+	http.HandleFunc("/api/find", handleFind)
 
 	// API endpoint: Test path with gjson
 	http.HandleFunc("/api/test", handleTest)
@@ -65,8 +65,8 @@ func RunServer() {
 	}
 }
 
-// handlePick handles POST requests to /api/pick
-func handlePick(w http.ResponseWriter, r *http.Request) {
+// handleFind handles POST requests to /api/find
+func handleFind(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != "POST" {
@@ -77,25 +77,25 @@ func handlePick(w http.ResponseWriter, r *http.Request) {
 	// Read and parse request body
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		json.NewEncoder(w).Encode(PickResponse{Error: "Failed to read request body"})
+		json.NewEncoder(w).Encode(FindResponse{Error: "Failed to read request body"})
 		return
 	}
 
-	var req PickRequest
+	var req FindRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		json.NewEncoder(w).Encode(PickResponse{Error: "Invalid JSON request: " + err.Error()})
+		json.NewEncoder(w).Encode(FindResponse{Error: "Invalid JSON request: " + err.Error()})
 		return
 	}
 
-	// Call PathPicker
-	result, err := PickWithOptions(req.JSON, req.Offset, req.Options)
+	// Find paths for the given offset
+	result, err := FindWithOptions(req.JSON, req.Offset, req.Options)
 	if err != nil {
-		json.NewEncoder(w).Encode(PickResponse{Error: err.Error()})
+		json.NewEncoder(w).Encode(FindResponse{Error: err.Error()})
 		return
 	}
 
 	// Build response
-	resp := PickResponse{
+	resp := FindResponse{
 		Path:         result.Path,
 		Alternatives: result.Alternatives,
 	}

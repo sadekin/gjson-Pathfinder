@@ -130,15 +130,15 @@ var (
 	ErrInvalidOffset = errors.New("invalid offset")
 )
 
-// Pick returns GJSON paths for the element at the given offset.
+// Find returns GJSON paths for the element at the given offset.
 // Uses DefaultOptions for configuration.
-func Pick(json string, offset int) (*PathResult, error) {
-	return PickWithOptions(json, offset, DefaultOptions())
+func Find(json string, offset int) (*PathResult, error) {
+	return FindWithOptions(json, offset, DefaultOptions())
 }
 
-// PickWithOptions returns GJSON paths for the element at the given offset
+// FindWithOptions returns GJSON paths for the element at the given offset
 // with custom configuration options.
-func PickWithOptions(json string, offset int, opts Options) (*PathResult, error) {
+func FindWithOptions(json string, offset int, opts Options) (*PathResult, error) {
 	// Build the position-aware tree
 	root, err := BuildTree(json)
 	if err != nil {

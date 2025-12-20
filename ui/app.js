@@ -93,7 +93,7 @@ async function handleClick(e) {
     }
 
     try {
-        const response = await fetch('/api/pick', {
+        const response = await fetch('/api/find', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

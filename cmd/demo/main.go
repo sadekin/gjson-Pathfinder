@@ -5,7 +5,7 @@ import (
 	"log"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/gjson/pathfinder"
+	"github.com/sadekin/gjson-Pathfinder"
 )
 
 func main() {
@@ -14,7 +14,7 @@ func main() {
 	json1 := `{"name":"Tom","age":37,"active":true}`
 	offset1 := 15 // Inside "Tom"
 
-	result1, err := pathfinder.Pick(json1, offset1)
+	result1, err := pathfinder.Find(json1, offset1)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func main() {
 	json2 := `{"user":{"name":{"first":"Tom","last":"Anderson"},"age":37}}`
 	offset2 := 39 // Inside "Anderson"
 
-	result2, err := pathfinder.Pick(json2, offset2)
+	result2, err := pathfinder.Find(json2, offset2)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func main() {
 	json3 := `{"children":["Sara","Alex","Jack"]}`
 	offset3 := 22 // Inside "Alex"
 
-	result3, err := pathfinder.Pick(json3, offset3)
+	result3, err := pathfinder.Find(json3, offset3)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func main() {
 	json4 := `{"fav.movie":"Deer Hunter","user@email":"test@example.com"}`
 	offset4 := 21 // Inside "Deer Hunter"
 
-	result4, err := pathfinder.Pick(json4, offset4)
+	result4, err := pathfinder.Find(json4, offset4)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func main() {
 	offset5 := 27 // Inside "Dale"
 
 	opts := pathfinder.DefaultOptions()
-	result5, err := pathfinder.PickWithOptions(json5, offset5, opts)
+	result5, err := pathfinder.FindWithOptions(json5, offset5, opts)
 	if err != nil {
 		log.Fatal(err)
 	}

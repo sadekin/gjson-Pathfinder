@@ -1,4 +1,4 @@
-module github.com/tidwall/gjson/pathfinder
+module github.com/sadekin/gjson-Pathfinder
 
 go 1.16
 

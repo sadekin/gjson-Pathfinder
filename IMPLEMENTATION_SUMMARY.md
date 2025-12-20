@@ -9,12 +9,12 @@ Successfully implemented a comprehensive **Pathfinder** package for GJSON that g
 ### ✅ Core Package Structure
 
 ```
-pathpicker/
-├── pathpicker.go          # Core API, types (Node, Options, PathResult)
+pathfinder/
+├── pathfinder.go          # Core API, types (Node, Options, PathResult)
 ├── parser.go              # Position-aware tree builder (8.4 KB)
 ├── hittest.go             # Offset-to-node mapping (1.3 KB)
 ├── pathgen.go             # Path construction with escaping (4.3 KB)
-├── pathpicker_test.go     # Comprehensive test suite (16 KB)
+├── pathfinder_test.go     # Comprehensive test suite (16 KB)
 ├── examples_test.go       # Example-based tests (3.9 KB)
 ├── server.go              # HTTP server for web UI (3.6 KB)
 ├── README.md              # Complete documentation
@@ -54,9 +54,9 @@ pathpicker/
   - Escapes: `.`, `*`, `?`, `|`, `#`, `@`, `[`, `]`, `{`, `}`, `\`
   - Safe chars: alphanumeric, `_`, `-`, `:`
 
-#### 4. Main API (pathpicker.go)
-- **Pick()**: Simple API with default options
-- **PickWithOptions()**: Configurable path generation
+#### 4. Main API (pathfinder.go)
+- **Find()**: Simple API with default options
+- **FindWithOptions()**: Configurable path generation
 - **Options**:
   - `IncludePipeForm`: Generate pipe-separated paths
   - `IncludeQueryTemplates`: Generate query templates
@@ -72,7 +72,7 @@ pathpicker/
   - Parser: simple objects, arrays, nested structures, all types, invalid JSON
   - Hit testing: keys, values, whitespace, punctuation, out of range
   - Path generation: basic, nested, arrays, special characters, escaping
-  - Integration: end-to-end Pick() API tests
+  - Integration: end-to-end Find() API tests
   - Edge cases: empty objects/arrays, unicode, escaped quotes, large numbers
   - String parsing: escape sequences
 - **7 example tests** demonstrating usage patterns
@@ -81,7 +81,7 @@ pathpicker/
 #### Test Results
 ```
 PASS
-ok  	github.com/tidwall/gjson/pathpicker	0.433s
+ok  	github.com/sadekin/gjson-Pathfinder	0.433s
 ```
 
 All tests passing:
@@ -121,7 +121,7 @@ Performance is excellent for typical use cases.
 - Pure HTML5/CSS3/JavaScript (no frameworks)
 - Embedded static files using Go 1.16+ `//go:embed`
 - RESTful API endpoints:
-  - `POST /api/pick`: Generate paths
+  - `POST /api/find`: Generate paths
   - `POST /api/test`: Test paths with GJSON
 - HTTP server with graceful error handling
 
@@ -197,14 +197,14 @@ package main
 import (
     "fmt"
     "github.com/tidwall/gjson"
-    "github.com/tidwall/gjson/pathpicker"
+    "github.com/sadekin/gjson-Pathfinder"
 )
 
 func main() {
     json := `{"fav.movie":"Deer Hunter"}`
     offset := 21  // Click on "Deer Hunter"
 
-    result, _ := pathpicker.Pick(json, offset)
+    result, _ := pathfinder.Find(json, offset)
     fmt.Println(result.Path)  // "fav\.movie"
 
     // Verify it works

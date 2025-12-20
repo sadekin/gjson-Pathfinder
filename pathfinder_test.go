@@ -383,8 +383,8 @@ func TestGeneratePath_ComplexNesting(t *testing.T) {
 	}
 }
 
-// TestPick_Integration tests the main Pick API
-func TestPick_Integration(t *testing.T) {
+// TestFind_Integration tests the main Find API
+func TestFind_Integration(t *testing.T) {
 	json := `{
   "name": {"first": "Tom", "last": "Anderson"},
   "age": 37,
@@ -408,7 +408,7 @@ func TestPick_Integration(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		result, err := Pick(json, tt.offset)
+		result, err := Find(json, tt.offset)
 		if err != nil {
 			t.Errorf("%s (offset %d): unexpected error: %v", tt.description, tt.offset, err)
 			continue

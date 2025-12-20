@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/tidwall/gjson/pathfinder"
+	"github.com/sadekin/gjson-Pathfinder"
 )
 
 func main() {
