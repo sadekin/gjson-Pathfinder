@@ -10,6 +10,27 @@ const manualPathInput = document.getElementById('manual-path-input');
 const playgroundResult = document.getElementById('playground-result');
 let playgroundTimer = null;
 
+function normalizeApiBase(base) {
+    return base.replace(/\/+$/, '');
+}
+
+function resolveApiBase() {
+    const url = new URL(window.location.href);
+    const paramBase = url.searchParams.get('api');
+    if (paramBase) {
+        return normalizeApiBase(paramBase);
+    }
+
+    if (window.PATHFINDER_API_BASE) {
+        return normalizeApiBase(window.PATHFINDER_API_BASE);
+    }
+
+    return '';
+}
+
+const apiBase = resolveApiBase();
+const apiUrl = (path) => (apiBase ? `${apiBase}${path}` : path);
+
 const exampleJSON = `{
   "name": {"first": "Tom", "last": "Anderson"},
   "age": 37,
@@ -93,7 +114,7 @@ async function handleClick(e) {
     }
 
     try {
-        const response = await fetch('/api/find', {
+        const response = await fetch(apiUrl('/api/find'), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -195,7 +216,7 @@ async function testPath(path, resultId) {
     }
 
     try {
-        const response = await fetch('/api/test', {
+        const response = await fetch(apiUrl('/api/test'), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -292,7 +313,7 @@ async function executeManualPath() {
     }
 
     try {
-        const response = await fetch('/api/test', {
+        const response = await fetch(apiUrl('/api/test'), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

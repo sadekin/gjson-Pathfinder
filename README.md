@@ -172,6 +172,15 @@ The demo UI allows you to:
 - Test paths with GJSON
 - Toggle pipe form and query template generation
 
+## GitHub Pages Deployment
+
+The UI is static, so it needs a separately hosted API for `/api/find` and `/api/test`. The UI supports a configurable API base:
+
+- Query param: `https://gjson-pathfinder.dev/?api=https://api.example.com`
+- Global: set `window.PATHFINDER_API_BASE = "https://api.example.com"` before `app.js` loads
+
+When deploying to Pages, publish the `ui/` folder (or a build that copies it) and include a `CNAME` file with your custom domain.
+
 ## How It Works
 
 1. **Parsing**: Pathfinder builds a complete JSON tree with position tracking for:
