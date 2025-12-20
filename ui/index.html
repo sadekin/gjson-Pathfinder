@@ -16,7 +16,7 @@
         <div class="content">
             <div class="editor-section">
                 <div class="section-header">
-                    <label for="json-input">JSON Input</label>
+                    <h3>JSON Input</h3>
                     <div class="section-actions">
                         <button id="format-btn" class="secondary-btn">Format</button>
                         <button id="clear-btn" class="secondary-btn">Clear</button>
@@ -39,20 +39,24 @@
             <div class="results-section">
                 <div class="section-header">
                     <h3>Generated Paths</h3>
-                    <div class="options">
-                        <label class="checkbox">
-                            <input type="checkbox" id="opt-pipe">
-                            Pipe form
-                        </label>
-                        <label class="checkbox">
-                            <input type="checkbox" id="opt-query">
-                            Query templates
-                        </label>
-                    </div>
                 </div>
                 <div id="path-results" class="path-results">
-                    <div class="placeholder">
-                        Click anywhere in the JSON to see paths
+                    <div class="path-options">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="opt-pipe">
+                            <span class="toggle-slider"></span>
+                            <span class="toggle-label">Pipe form</span>
+                        </label>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="opt-query">
+                            <span class="toggle-slider"></span>
+                            <span class="toggle-label">Query templates</span>
+                        </label>
+                    </div>
+                    <div id="path-items-container" class="path-items-container">
+                        <div class="placeholder">
+                            Click anywhere in the JSON to see paths
+                        </div>
                     </div>
                 </div>
             </div>

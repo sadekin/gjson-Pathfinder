@@ -98,8 +98,8 @@ func DefaultOptions() Options {
 
 // PathAlternative represents an alternative path representation
 type PathAlternative struct {
-	Path        string // The alternative path
-	Description string // Description of this variant (e.g., "Pipe form", "Query template")
+	Path        string `json:"path"`        // The alternative path
+	Description string `json:"description"` // Description of this variant (e.g., "Pipe form", "Query template")
 }
 
 // PathResult contains all path variants for a clicked position

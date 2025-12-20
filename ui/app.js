@@ -1,6 +1,7 @@
 // DOM elements
 const textarea = document.getElementById('json-input');
 const resultsDiv = document.getElementById('path-results');
+const pathItemsContainer = document.getElementById('path-items-container');
 const optPipe = document.getElementById('opt-pipe');
 const optQuery = document.getElementById('opt-query');
 const formatBtn = document.getElementById('format-btn');
@@ -9,6 +10,7 @@ const exampleBtn = document.getElementById('example-btn');
 const manualPathInput = document.getElementById('manual-path-input');
 const playgroundResult = document.getElementById('playground-result');
 let playgroundTimer = null;
+let lastPickedOffset = null;
 
 function normalizeApiBase(base) {
     return base.replace(/\/+$/, '');
@@ -52,6 +54,16 @@ textarea.addEventListener('keyup', (e) => {
     }
 });
 textarea.addEventListener('input', schedulePlaygroundUpdate);
+optPipe.addEventListener('change', () => {
+    if (lastPickedOffset !== null) {
+        requestPaths(lastPickedOffset);
+    }
+});
+optQuery.addEventListener('change', () => {
+    if (lastPickedOffset !== null) {
+        requestPaths(lastPickedOffset);
+    }
+});
 
 formatBtn.addEventListener('click', () => {
     formatJSON();
@@ -59,12 +71,14 @@ formatBtn.addEventListener('click', () => {
 
 clearBtn.addEventListener('click', () => {
     textarea.value = '';
-    resultsDiv.innerHTML = '<div class="placeholder">👆 Click anywhere in the JSON above to see paths</div>';
+    pathItemsContainer.innerHTML = '<div class="placeholder">Click anywhere in the JSON to see paths</div>';
+    lastPickedOffset = null;
     clearPlaygroundResult();
 });
 
 exampleBtn.addEventListener('click', () => {
     textarea.value = exampleJSON;
+    lastPickedOffset = null;
     schedulePlaygroundUpdate();
 });
 
@@ -104,14 +118,21 @@ function clearPlaygroundResult() {
 }
 
 // Main click handler
-async function handleClick(e) {
+async function handleClick() {
     const offset = textarea.selectionStart;
+    await requestPaths(offset);
+}
+
+async function requestPaths(offset) {
     const json = textarea.value.trim();
 
     if (!json) {
-        resultsDiv.innerHTML = '<div class="placeholder">Enter some JSON first</div>';
+        pathItemsContainer.innerHTML = '<div class="placeholder">Enter some JSON first</div>';
+        lastPickedOffset = null;
         return;
     }
+
+    lastPickedOffset = offset;
 
     try {
         const response = await fetch(apiUrl('/api/find'), {
@@ -134,28 +155,33 @@ async function handleClick(e) {
         const result = await response.json();
         displayResults(result);
     } catch (error) {
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+        pathItemsContainer.innerHTML = `<div class="error">Error: ${error.message}</div>`;
     }
 }
 
 // Display results
 function displayResults(result) {
     if (result.error) {
-        resultsDiv.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`;
+        pathItemsContainer.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`;
         return;
     }
 
     let html = '';
 
     // Primary path
-    if (result.path || result.path === '') {
-        html += createPathItem(result.path, 'Primary Path', true);
+    if (typeof result.path === 'string') {
+        html += createPathItem(result.path, 'primary', true);
     }
 
     // Alternatives
-    if (result.alternatives && result.alternatives.length > 0) {
-        result.alternatives.forEach(alt => {
-            html += createPathItem(alt.path, alt.description, false);
+    if (Array.isArray(result.alternatives)) {
+        result.alternatives.forEach((alt) => {
+            if (!alt || typeof alt.path !== 'string') {
+                return;
+            }
+
+            const description = typeof alt.description === 'string' ? alt.description.toLowerCase() : 'alternative';
+            html += createPathItem(alt.path, description, false);
         });
     }
 
@@ -163,24 +189,37 @@ function displayResults(result) {
         html = '<div class="placeholder">No path generated (root element?)</div>';
     }
 
-    resultsDiv.innerHTML = html;
+    pathItemsContainer.innerHTML = html;
 }
 
 // Create a path item HTML
 function createPathItem(path, description, isPrimary) {
-    const displayPath = path || '(root)';
-    const itemClass = isPrimary ? 'path-item primary' : 'path-item';
+    const safePath = typeof path === 'string' ? path : '';
+    const displayPath = safePath === '' ? '(root)' : safePath;
+    const safeDescription = typeof description === 'string' ? description : 'Path';
+    const encodedPath = encodeURIComponent(safePath);
+
+    // Determine path type class based on description
+    let typeClass = '';
+    const descLower = safeDescription.toLowerCase();
+    if (descLower.includes('pipe')) {
+        typeClass = 'pipe-form';
+    } else if (descLower.includes('query')) {
+        typeClass = 'query-template';
+    }
+
+    const itemClass = isPrimary ? 'path-item primary' : `path-item ${typeClass}`.trim();
     const itemId = 'path-' + Math.random().toString(36).substr(2, 9);
 
     return `
         <div class="${itemClass}">
-            <span class="label">${escapeHtml(description)}</span>
+            <span class="label">${escapeHtml(safeDescription)}</span>
             <code>${escapeHtml(displayPath)}</code>
             <div class="actions">
-                <button class="copy-btn" onclick="copyPath('${escapePath(path)}', this)">
+                <button class="copy-btn" data-path="${encodedPath}">
                     Copy
                 </button>
-                <button class="test-btn" onclick="testPath('${escapePath(path)}', '${itemId}')">
+                <button class="test-btn" data-path="${encodedPath}" data-result-id="${itemId}">
                     Test
                 </button>
             </div>
@@ -249,6 +288,15 @@ async function testPath(path, resultId) {
     }
 }
 
+// Utility: Convert to sentence case
+function toSentenceCase(text) {
+    if (!text || typeof text !== 'string') return text;
+
+    // Convert to lowercase and capitalize first letter
+    const lower = text.toLowerCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 // Utility: Escape HTML
 function escapeHtml(text) {
     const div = document.createElement('div');
@@ -256,10 +304,31 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-// Utility: Escape path for onclick attribute
-function escapePath(path) {
-    return path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-}
+pathItemsContainer.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !pathItemsContainer.contains(button)) {
+        return;
+    }
+
+    const encodedPath = button.dataset.path;
+    if (encodedPath === undefined) {
+        return;
+    }
+
+    const path = decodeURIComponent(encodedPath);
+
+    if (button.classList.contains('copy-btn')) {
+        copyPath(path, button);
+        return;
+    }
+
+    if (button.classList.contains('test-btn')) {
+        const resultId = button.dataset.resultId || '';
+        if (resultId) {
+            testPath(path, resultId);
+        }
+    }
+});
 
 // Format JSON with proper indentation
 function formatJSON(silent = false) {
