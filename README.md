@@ -172,14 +172,14 @@ The demo UI allows you to:
 - Test paths with GJSON
 - Toggle pipe form and query template generation
 
-## GitHub Pages Deployment
+## Vercel Deployment
 
-The UI is static, so it needs a separately hosted API for `/api/find` and `/api/test`. The UI supports a configurable API base:
+You can deploy the UI and API together on Vercel. The UI calls same-origin `/api/find` and `/api/test`, so no extra API host or CORS configuration is needed.
 
-- Query param: `https://gjson-pathfinder.dev/?api=https://api.example.com`
-- Global: set `window.PATHFINDER_API_BASE = "https://api.example.com"` before `app.js` loads
-
-When deploying to Pages, publish the `ui/` folder (or a build that copies it) and include a `CNAME` file with your custom domain.
+Basic steps:
+- Import the repo in Vercel and deploy.
+- Add your custom domain in Vercel (e.g., `gjson-pathfinder.dev`).
+- Point your domain’s DNS to Vercel as instructed in their dashboard.
 
 ## How It Works
 
