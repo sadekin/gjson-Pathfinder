@@ -248,7 +248,7 @@ Pathfinder is an open-source extension for GJSON. Contributions welcome!
 
 ## License
 
-Pathfinder uses the same license as GJSON (MIT).
+Pathfinder is released under the MIT License. See `LICENSE`.
 
 ## Related Projects
 
