@@ -216,11 +216,16 @@ function createPathItem(path, description, isPrimary) {
             <span class="label">${escapeHtml(safeDescription)}</span>
             <code>${escapeHtml(displayPath)}</code>
             <div class="actions">
-                <button class="copy-btn" data-path="${encodedPath}">
-                    Copy
-                </button>
-                <button class="test-btn" data-path="${encodedPath}" data-result-id="${itemId}">
-                    Test
+                <div class="action-group">
+                    <button class="copy-btn" data-path="${encodedPath}">
+                        Copy
+                    </button>
+                    <button class="test-btn" data-path="${encodedPath}" data-result-id="${itemId}">
+                        Test
+                    </button>
+                </div>
+                <button class="playground-btn" data-path="${encodedPath}">
+                    Copy to Playground
                 </button>
             </div>
             <div id="${itemId}"></div>
@@ -327,6 +332,13 @@ pathItemsContainer.addEventListener('click', (event) => {
         if (resultId) {
             testPath(path, resultId);
         }
+        return;
+    }
+
+    if (button.classList.contains('playground-btn')) {
+        manualPathInput.value = path;
+        schedulePlaygroundUpdate();
+        manualPathInput.focus();
     }
 });
 
