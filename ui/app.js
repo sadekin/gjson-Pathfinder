@@ -180,7 +180,7 @@ function displayResults(result) {
                 return;
             }
 
-            const description = typeof alt.description === 'string' ? alt.description.toLowerCase() : 'alternative';
+            const description = typeof alt.description === 'string' ? alt.description : 'Alternative';
             html += createPathItem(alt.path, description, false);
         });
     }
@@ -190,6 +190,7 @@ function displayResults(result) {
     }
 
     pathItemsContainer.innerHTML = html;
+    runAutoTests();
 }
 
 // Create a path item HTML
@@ -213,22 +214,21 @@ function createPathItem(path, description, isPrimary) {
 
     return `
         <div class="${itemClass}">
-            <span class="label">${escapeHtml(safeDescription)}</span>
+            <span class="label">${formatLabel(safeDescription)}</span>
             <code>${escapeHtml(displayPath)}</code>
             <div class="actions">
                 <div class="action-group">
                     <button class="copy-btn" data-path="${encodedPath}">
                         Copy
                     </button>
-                    <button class="test-btn" data-path="${encodedPath}" data-result-id="${itemId}">
-                        Test
+                    <button class="playground-btn" data-path="${encodedPath}">
+                        Play
                     </button>
                 </div>
-                <button class="playground-btn" data-path="${encodedPath}">
-                    Copy to Playground
-                </button>
             </div>
-            <div id="${itemId}"></div>
+            <div id="${itemId}" class="auto-test" data-path="${encodedPath}">
+                <div class="test-result">Checking...</div>
+            </div>
         </div>
     `;
 }
@@ -280,9 +280,9 @@ async function testPath(path, resultId) {
                 ? result.value.substring(0, 100) + '...'
                 : result.value;
             resultDiv.innerHTML = `
+                <div class="test-label">Value</div>
                 <div class="test-result">
-                    Path exists<br>
-                    Value: <strong>${escapeHtml(valuePreview)}</strong>
+                    <strong>${escapeHtml(valuePreview)}</strong>
                 </div>
             `;
         } else {
@@ -309,6 +309,42 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+function formatLabel(text) {
+    if (!text || typeof text !== 'string') {
+        return '';
+    }
+
+    const segments = [];
+    let buffer = '';
+    let inCode = false;
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '\\' && i + 1 < text.length && text[i + 1] === '`') {
+            buffer += '`';
+            i++;
+            continue;
+        }
+        if (ch === '`') {
+            segments.push({ text: buffer, code: inCode });
+            buffer = '';
+            inCode = !inCode;
+            continue;
+        }
+        buffer += ch;
+    }
+
+    segments.push({ text: buffer, code: inCode });
+
+    return segments.map((segment) => {
+        const safeText = escapeHtml(segment.text);
+        if (segment.code) {
+            return `<span class="label-code">${safeText}</span>`;
+        }
+        return safeText;
+    }).join('');
+}
+
 pathItemsContainer.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button || !pathItemsContainer.contains(button)) {
@@ -327,20 +363,24 @@ pathItemsContainer.addEventListener('click', (event) => {
         return;
     }
 
-    if (button.classList.contains('test-btn')) {
-        const resultId = button.dataset.resultId || '';
-        if (resultId) {
-            testPath(path, resultId);
-        }
-        return;
-    }
-
     if (button.classList.contains('playground-btn')) {
         manualPathInput.value = path;
         schedulePlaygroundUpdate();
         manualPathInput.focus();
     }
 });
+
+function runAutoTests() {
+    const slots = pathItemsContainer.querySelectorAll('.auto-test');
+    slots.forEach((slot) => {
+        const encodedPath = slot.dataset.path;
+        if (!encodedPath) {
+            return;
+        }
+        const path = decodeURIComponent(encodedPath);
+        testPath(path, slot.id);
+    });
+}
 
 // Format JSON with proper indentation
 function formatJSON(silent = false) {

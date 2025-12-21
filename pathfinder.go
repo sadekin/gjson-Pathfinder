@@ -72,7 +72,7 @@ type Node struct {
 
 // Options configures pathfinder behavior
 type Options struct {
-	// IncludePipeForm includes pipe-separated variant (e.g., "a|b|c")
+	// IncludePipeForm includes pipe separators only after array outputs.
 	IncludePipeForm bool
 
 	// IncludeQueryTemplates includes query templates for array elements
@@ -156,23 +156,40 @@ func FindWithOptions(json string, offset int, opts Options) (*PathResult, error)
 
 	// Generate alternatives
 	var alternatives []PathAlternative
+	seenPaths := map[string]bool{
+		primaryPath: true,
+	}
+
+	addAlternative := func(alt PathAlternative) {
+		if alt.Path == "" {
+			return
+		}
+		if seenPaths[alt.Path] {
+			return
+		}
+		alternatives = append(alternatives, alt)
+		seenPaths[alt.Path] = true
+	}
+
+	// Generalized paths (always shown)
+	for _, alt := range GenerateGeneralizedPaths(node) {
+		addAlternative(alt)
+	}
 
 	// Add pipe form if requested
 	if opts.IncludePipeForm {
 		pipePath := GeneratePipePath(node)
-		if pipePath != primaryPath {
-			alternatives = append(alternatives, PathAlternative{
-				Path:        pipePath,
-				Description: "Pipe form",
-			})
-		}
+		addAlternative(PathAlternative{
+			Path:        pipePath,
+			Description: "Pipe form",
+		})
 	}
 
 	// Add query templates if requested
 	if opts.IncludeQueryTemplates {
 		queryPaths := GenerateQueryPath(node)
 		for _, qp := range queryPaths {
-			alternatives = append(alternatives, PathAlternative{
+			addAlternative(PathAlternative{
 				Path:        qp,
 				Description: "Query template",
 			})

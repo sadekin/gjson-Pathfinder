@@ -302,6 +302,28 @@ func TestGeneratePath_Array(t *testing.T) {
 	}
 }
 
+func TestGeneratePipePath_ArrayBoundaries(t *testing.T) {
+	json := `{"friends":[{"first":"Dale","last":"Murphy"}],"meta":{"count":1}}`
+	root, err := BuildTree(json)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	friendsNode := root.Children[0]
+	firstFriend := friendsNode.Children[0]
+	firstName := firstFriend.Children[0]
+	path := GeneratePipePath(firstName)
+	if path != "friends|0.first" {
+		t.Errorf("expected pipe only after array, got %q", path)
+	}
+
+	metaCount := root.Children[1].Children[0]
+	path = GeneratePipePath(metaCount)
+	if path != "meta.count" {
+		t.Errorf("expected dot path for object output, got %q", path)
+	}
+}
+
 // TestGeneratePath_DotsInKeys tests escaping dots in key names
 func TestGeneratePath_DotsInKeys(t *testing.T) {
 	json := `{"fav.movie":"Deer Hunter"}`
@@ -458,6 +480,121 @@ func TestGenerateQueryPath(t *testing.T) {
 
 	if !found {
 		t.Errorf("no valid query paths found: %v", queries)
+	}
+}
+
+func TestGeneralizedLastMatchingUsesPipe(t *testing.T) {
+	json := `{"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":"c"}]}`
+	offset := strings.LastIndex(json, `"c"`)
+	if offset == -1 {
+		t.Fatalf("expected to find content value")
+	}
+	offset++
+
+	opts := DefaultOptions()
+	opts.IncludePipeForm = false
+	opts.IncludeQueryTemplates = false
+
+	result, err := FindWithOptions(json, offset, opts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var generalized string
+	for _, alt := range result.Alternatives {
+		if strings.Contains(alt.Description, "Last matching") {
+			generalized = alt.Path
+			break
+		}
+	}
+
+	if generalized == "" {
+		t.Fatalf("expected a generalized last-matching path")
+	}
+	if !strings.Contains(generalized, "#|@reverse|0") {
+		t.Errorf("expected pipe after query, got %q", generalized)
+	}
+	if strings.Contains(generalized, "|0|") {
+		t.Errorf("expected dot after index, got %q", generalized)
+	}
+
+	value := gjson.Get(json, generalized)
+	if !value.Exists() || value.String() != "c" {
+		t.Errorf("generalized path returned %q", value.String())
+	}
+}
+
+func TestGeneralizedAllValuesForKey(t *testing.T) {
+	json := `{"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":"c"}]}`
+	marker := `"content":"b"`
+	pos := strings.Index(json, marker)
+	if pos == -1 {
+		t.Fatalf("expected to find content marker")
+	}
+	offset := pos + len(`"content":"`)
+
+	opts := DefaultOptions()
+	opts.IncludePipeForm = false
+	opts.IncludeQueryTemplates = false
+
+	result, err := FindWithOptions(json, offset, opts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var allValuesPath string
+	for _, alt := range result.Alternatives {
+		if strings.Contains(alt.Description, "All `") {
+			allValuesPath = alt.Path
+			break
+		}
+	}
+
+	if allValuesPath == "" {
+		t.Fatalf("expected an all-values generalized path")
+	}
+
+	value := gjson.Get(json, allValuesPath)
+	if !value.Exists() {
+		t.Fatalf("all-values path does not exist: %q", allValuesPath)
+	}
+	if !value.IsArray() {
+		t.Fatalf("expected array result for %q, got %v", allValuesPath, value.Type)
+	}
+
+	values := value.Array()
+	if len(values) != 3 {
+		t.Fatalf("expected 3 values, got %d", len(values))
+	}
+	if values[0].String() != "a" || values[1].String() != "b" || values[2].String() != "c" {
+		t.Fatalf("unexpected array contents: %v", value.Raw)
+	}
+}
+
+func TestGeneralizedLastOnlyWhenApplicable(t *testing.T) {
+	json := `{"messages":[{"role":"system","content":"a"},{"role":"user","content":"b"},{"role":"assistant","content":"c"},{"role":"user","content":"d"}]}`
+	pos := strings.Index(json, `"content":"b"`)
+	if pos == -1 {
+		t.Fatalf("expected to find content marker")
+	}
+	offset := pos + len(`"content":"`)
+
+	opts := DefaultOptions()
+	opts.IncludePipeForm = false
+	opts.IncludeQueryTemplates = false
+
+	result, err := FindWithOptions(json, offset, opts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for _, alt := range result.Alternatives {
+		if strings.Contains(alt.Description, "Generalized: Last ") && !strings.Contains(alt.Description, "Last matching") {
+			t.Fatalf("unexpected last element alternative for non-last selection")
+		}
+		if strings.Contains(alt.Description, "Last matching") {
+			t.Fatalf("unexpected last matching alternative for non-last selection")
+		}
 	}
 }
 

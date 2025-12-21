@@ -101,7 +101,7 @@ for _, alt := range result.Alternatives {
     fmt.Printf("%s: %s\n", alt.Description, alt.Path)
 }
 // Output:
-//   Pipe form: friends|0|first
+//   Pipe form: friends|0.first
 //   Query template: friends.#(first=="Dale").first
 //   Query template: friends.#(last=="Murphy").first
 ```
@@ -124,7 +124,7 @@ Generate paths with custom configuration.
 
 ```go
 type Options struct {
-    IncludePipeForm       bool  // Generate pipe-separated paths (a|b|c)
+    IncludePipeForm       bool  // Generate pipe separators only after array outputs
     IncludeQueryTemplates bool  // Generate query paths for array elements
     MaxPathVariants       int   // Limit number of alternatives (0=unlimited)
     PreferArrayQueries    bool  // Prefer queries over numeric indices

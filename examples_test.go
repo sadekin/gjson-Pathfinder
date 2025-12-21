@@ -127,10 +127,11 @@ func Example_withOptions() {
 	// Output:
 	// Primary path: friends.0.first
 	// Alternatives:
-	//   Pipe form: friends|0|first
-	//   Query template: friends.#(first=="Dale").first
-	//   Query template: friends.#(last=="Murphy").first
-	//   Query template: friends.#(age==44).first
+	//   Generalized: Last `first`: friends.@reverse.0.first
+	//   Generalized: All `first` values: friends.#.first
+	//   Generalized: Last matching `first=="Dale"`: friends.#(first=="Dale")#|@reverse|0.first
+	//   Generalized: Last matching `last=="Murphy"`: friends.#(last=="Murphy")#|@reverse|0.first
+	//   Pipe form: friends|0.first
 }
 
 // Example_buildTree demonstrates using the lower-level tree API
