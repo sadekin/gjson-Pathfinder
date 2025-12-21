@@ -2,6 +2,8 @@
 
 Pathfinder is an open-source extension for [GJSON](https://github.com/tidwall/gjson) that generates valid GJSON paths from character offsets in raw JSON text. This project is maintained in its own repository (it is not part of the GJSON library) and enables click-to-path functionality for UIs, editors, and development tools.
 
+Hosted UI: https://www.gjson-pathfinder.dev/
+
 ## Features
 
 - **Position-Aware Parsing**: Builds a complete JSON tree with byte offset tracking for every node
