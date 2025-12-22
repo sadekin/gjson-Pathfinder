@@ -451,6 +451,50 @@ func TestFind_Integration(t *testing.T) {
 	}
 }
 
+func TestFind_FromStr(t *testing.T) {
+	json := `{"item":"product","details":"{\"id\":123, \"name\":\"Widget\"}"}`
+	offset := strings.Index(json, "Widget")
+	if offset == -1 {
+		t.Fatalf("expected to find Widget in test JSON")
+	}
+
+	result, err := Find(json, offset)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := "details.@fromstr.name"
+	if result.Path != expected {
+		t.Fatalf("expected path %q, got %q", expected, result.Path)
+	}
+
+	if gjson.Get(json, result.Path).String() != "Widget" {
+		t.Fatalf("expected path to resolve to Widget")
+	}
+}
+
+func TestFind_FromStrNested(t *testing.T) {
+	json := `{"event_id":"998877","metadata":"{\"source\": \"cloud-sensor\", \"payload\": \"{\\\"temperature\\\": 22.5, \\\"status\\\": \\\"active\\\"}\"}"}`
+	offset := strings.Index(json, "temperature")
+	if offset == -1 {
+		t.Fatalf("expected to find temperature in test JSON")
+	}
+
+	result, err := Find(json, offset)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := "metadata.@fromstr.payload.@fromstr.temperature"
+	if result.Path != expected {
+		t.Fatalf("expected path %q, got %q", expected, result.Path)
+	}
+
+	if gjson.Get(json, result.Path).Float() != 22.5 {
+		t.Fatalf("expected path to resolve to 22.5")
+	}
+}
+
 // TestGenerateQueryPath tests query template generation
 func TestGenerateQueryPath(t *testing.T) {
 	json := `{"friends":[{"first":"Dale","last":"Murphy","age":44}]}`

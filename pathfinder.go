@@ -139,78 +139,46 @@ func Find(json string, offset int) (*PathResult, error) {
 // FindWithOptions returns GJSON paths for the element at the given offset
 // with custom configuration options.
 func FindWithOptions(json string, offset int, opts Options) (*PathResult, error) {
-	// Build the position-aware tree
-	root, err := BuildTree(json)
-	if err != nil {
-		return nil, err
-	}
+	originalJSON := json
+	currentJSON := json
+	currentOffset := offset
+	var fromStrStack []*Node
 
-	// Find the node at the given offset
-	node := FindNode(root, offset)
-	if node == nil {
-		return nil, ErrInvalidOffset
-	}
-
-	// Generate the primary path
-	primaryPath := GeneratePath(node)
-
-	// Generate alternatives
-	var alternatives []PathAlternative
-	seenPaths := map[string]bool{
-		primaryPath: true,
-	}
-
-	addAlternative := func(alt PathAlternative) {
-		if alt.Path == "" {
-			return
+	var node *Node
+	for {
+		root, err := BuildTree(currentJSON)
+		if err != nil {
+			return nil, err
 		}
-		if seenPaths[alt.Path] {
-			return
+
+		node = FindNode(root, currentOffset)
+		if node == nil {
+			return nil, ErrInvalidOffset
 		}
-		alternatives = append(alternatives, alt)
-		seenPaths[alt.Path] = true
-	}
 
-	// Generalized paths (always shown)
-	for _, alt := range GenerateGeneralizedPaths(node) {
-		addAlternative(alt)
-	}
-
-	// Add pipe form if requested
-	if opts.IncludePipeForm {
-		pipePath := GeneratePipePath(node)
-		addAlternative(PathAlternative{
-			Path:        pipePath,
-			Description: "Pipe form",
-		})
-	}
-
-	// Add query templates if requested
-	if opts.IncludeQueryTemplates {
-		queryPaths := GenerateQueryPath(node)
-		for _, qp := range queryPaths {
-			addAlternative(PathAlternative{
-				Path:        qp,
-				Description: "Query template",
-			})
+		decoded, innerOffset, ok := decodeJSONStringForOffset(node, currentOffset)
+		if !ok {
+			break
 		}
+
+		fromStrStack = append(fromStrStack, node)
+		currentJSON = decoded
+		currentOffset = innerOffset
 	}
 
-	// Limit alternatives if needed
-	if opts.MaxPathVariants > 0 && len(alternatives) > opts.MaxPathVariants {
-		alternatives = alternatives[:opts.MaxPathVariants]
+	result := buildPathResult(currentJSON, node, opts)
+
+	for i := len(fromStrStack) - 1; i >= 0; i-- {
+		result = wrapFromStrResult(fromStrStack[i], result, opts)
 	}
 
-	// Validate the primary path
-	valid, validationErr := validatePath(json, primaryPath, node.ValueStart)
+	if len(fromStrStack) > 0 {
+		valid, validationErr := validatePath(originalJSON, result.Path, fromStrStack[0].ValueStart)
+		result.Valid = valid
+		result.ValidationError = validationErr
+	}
 
-	return &PathResult{
-		Path:            primaryPath,
-		Node:            node,
-		Alternatives:    alternatives,
-		Valid:           valid,
-		ValidationError: validationErr,
-	}, nil
+	return result, nil
 }
 
 // validatePath checks if the generated path correctly resolves to the expected position
@@ -231,4 +199,122 @@ func validatePath(json string, path string, expectedOffset int) (bool, error) {
 	}
 
 	return true, nil
+}
+
+func buildPathResult(json string, node *Node, opts Options) *PathResult {
+	primaryPath := GeneratePath(node)
+
+	var alternatives []PathAlternative
+	seenPaths := map[string]bool{
+		primaryPath: true,
+	}
+
+	addAlternative := func(alt PathAlternative) {
+		if alt.Path == "" {
+			return
+		}
+		if seenPaths[alt.Path] {
+			return
+		}
+		alternatives = append(alternatives, alt)
+		seenPaths[alt.Path] = true
+	}
+
+	for _, alt := range GenerateGeneralizedPaths(node) {
+		addAlternative(alt)
+	}
+
+	if opts.IncludePipeForm {
+		addAlternative(PathAlternative{
+			Path:        GeneratePipePath(node),
+			Description: "Pipe form",
+		})
+	}
+
+	if opts.IncludeQueryTemplates {
+		for _, qp := range GenerateQueryPath(node) {
+			addAlternative(PathAlternative{
+				Path:        qp,
+				Description: "Query template",
+			})
+		}
+	}
+
+	if opts.MaxPathVariants > 0 && len(alternatives) > opts.MaxPathVariants {
+		alternatives = alternatives[:opts.MaxPathVariants]
+	}
+
+	valid, validationErr := validatePath(json, primaryPath, node.ValueStart)
+
+	return &PathResult{
+		Path:            primaryPath,
+		Node:            node,
+		Alternatives:    alternatives,
+		Valid:           valid,
+		ValidationError: validationErr,
+	}
+}
+
+func wrapFromStrResult(outerNode *Node, inner *PathResult, opts Options) *PathResult {
+	basePath := GeneratePath(outerNode)
+	baseFromStr := joinPathParts(basePath, "@fromstr")
+	combinedPath := joinPathParts(baseFromStr, inner.Path)
+
+	var alternatives []PathAlternative
+	seenPaths := map[string]bool{
+		combinedPath: true,
+	}
+
+	addAlternative := func(alt PathAlternative) {
+		if alt.Path == "" {
+			return
+		}
+		if seenPaths[alt.Path] {
+			return
+		}
+		alternatives = append(alternatives, alt)
+		seenPaths[alt.Path] = true
+	}
+
+	for _, alt := range inner.Alternatives {
+		addAlternative(PathAlternative{
+			Path:        joinPathParts(baseFromStr, alt.Path),
+			Description: alt.Description,
+		})
+	}
+
+	for _, alt := range GenerateGeneralizedPaths(outerNode) {
+		addAlternative(PathAlternative{
+			Path:        joinPathParts(alt.Path, "@fromstr", inner.Path),
+			Description: alt.Description,
+		})
+	}
+
+	if opts.IncludePipeForm {
+		addAlternative(PathAlternative{
+			Path:        joinPathParts(GeneratePipePath(outerNode), "@fromstr", inner.Path),
+			Description: "Pipe form",
+		})
+	}
+
+	if opts.IncludeQueryTemplates {
+		for _, qp := range GenerateQueryPath(outerNode) {
+			addAlternative(PathAlternative{
+				Path:        joinPathParts(qp, "@fromstr", inner.Path),
+				Description: "Query template",
+			})
+		}
+	}
+
+	if opts.MaxPathVariants > 0 && len(alternatives) > opts.MaxPathVariants {
+		alternatives = alternatives[:opts.MaxPathVariants]
+	}
+
+	return &PathResult{
+		Path:         combinedPath,
+		Node:         outerNode,
+		Alternatives: alternatives,
+		Valid:        inner.Valid,
+		ValidationError: inner.ValidationError,
+	}
 }
