@@ -1,6 +1,6 @@
 # GJSON Pathfinder
 
-Pathfinder is an open-source extension for [GJSON](https://github.com/tidwall/gjson) that generates valid GJSON paths from character offsets in raw JSON text. This project is maintained in its own repository (it is not part of the GJSON library) and enables click-to-path functionality for UIs, editors, and development tools.
+Pathfinder is an open-source extension for [GJSON](https://github.com/tidwall/gjson) that generates valid GJSON paths from character offsets in raw JSON text. This project is maintained in its own repository (it is not part of the GJSON library) and ships an interactive web UI plus a Go library you can embed in other tools.
 
 Hosted UI: https://www.gjson-pathfinder.dev/
 
@@ -9,9 +9,11 @@ Hosted UI: https://www.gjson-pathfinder.dev/
 - **Position-Aware Parsing**: Builds a complete JSON tree with byte offset tracking for every node
 - **Hit Testing**: Find JSON nodes at specific character positions (cursor clicks)
 - **Path Generation**: Automatically generate GJSON paths with proper escaping
+- **Generalized Suggestions**: Adds stable alternatives for arrays (all values, last matching, etc.)
 - **Multiple Path Variants**: Generate dot notation, pipe notation, and query templates
+- **Stringified JSON Support**: Click through `@fromstr` layers inside JSON strings
 - **Path Validation**: Verify generated paths work with GJSON
-- **Web UI Demo**: Interactive demo showing click-to-path functionality
+- **Web UI Demo**: Interactive demo with playground, syntax highlighting, and themes
 
 ## Installation
 
@@ -36,6 +38,7 @@ func main() {
     json := `{"name":"Tom","age":37,"active":true}`
 
     // User clicks at position 15 (inside "Tom")
+    // Note: offset is a 0-based byte index (UTF-8).
     offset := 15
 
     result, err := pathfinder.Find(json, offset)
@@ -102,10 +105,22 @@ fmt.Println(result.Path)  // "friends.0.first"
 for _, alt := range result.Alternatives {
     fmt.Printf("%s: %s\n", alt.Description, alt.Path)
 }
-// Output:
+// Examples:
+//   Generalized: All `first` values: friends.#.first
+//   Generalized: Last matching `first=="Dale"`: friends.#(first=="Dale")#|@reverse|0.first
 //   Pipe form: friends|0.first
 //   Query template: friends.#(first=="Dale").first
 //   Query template: friends.#(last=="Murphy").first
+```
+
+### Stringified JSON (@fromstr)
+
+```go
+json := `{"item":"product","details":"{\"id\":123, \"name\":\"Widget\"}"}`
+offset := strings.Index(json, "Widget")
+
+result, err := pathfinder.Find(json, offset)
+// result.Path == "details.@fromstr.name"
 ```
 
 ## API Reference
@@ -117,7 +132,7 @@ for _, alt := range result.Alternatives {
 Generate GJSON paths for the element at the given offset using default options.
 
 - **json**: Raw JSON string
-- **offset**: Character offset (0-indexed byte position)
+- **offset**: Character offset (0-indexed byte position in UTF-8)
 - **Returns**: PathResult with primary path and alternatives
 
 #### `FindWithOptions(json string, offset int, opts Options) (*PathResult, error)`
@@ -171,17 +186,9 @@ err := pathfinder.ServeHTTP("localhost:3000")
 The demo UI allows you to:
 - Click anywhere in JSON to generate paths
 - Copy paths to clipboard
-- Test paths with GJSON
-- Toggle pipe form and query template generation
-
-## Vercel Deployment
-
-You can deploy the UI and API together on Vercel. The UI calls same-origin `/api/find` and `/api/test`, so no extra API host or CORS configuration is needed.
-
-Basic steps:
-- Import the repo in Vercel and deploy.
-- Add your custom domain in Vercel (e.g., `gjson-pathfinder.dev`).
-- Point your domain’s DNS to Vercel as instructed in their dashboard.
+- Auto-run the GJSON playground as you type
+- Copy/Play paths into the playground
+- Toggle pipe form and query template generation (off by default in the UI)
 
 ## How It Works
 
@@ -218,7 +225,7 @@ Pathfinder automatically escapes special characters in key names:
 | `{`, `}` | `\{`, `\}` | `key{a}` | `key\{a\}` |
 | `\` | `\\` | `key\slash` | `key\\slash` |
 
-## Use Cases
+## Potential Use Cases
 
 - **JSON Editors**: Click-to-path functionality for IDE plugins
 - **API Explorers**: Generate GJSON queries from clicked JSON responses
