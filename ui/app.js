@@ -9,8 +9,16 @@ const clearBtn = document.getElementById('clear-btn');
 const exampleBtn = document.getElementById('example-btn');
 const manualPathInput = document.getElementById('manual-path-input');
 const playgroundResult = document.getElementById('playground-result');
+const themeToggle = document.getElementById('theme-toggle');
+const jsonHighlight = document.getElementById('json-highlight');
+const jsonInputWrapper = textarea ? textarea.closest('.json-input-wrapper') : null;
+const resizeHandle = document.getElementById('panel-resize');
 let playgroundTimer = null;
 let lastPickedOffset = null;
+let highlightFrame = null;
+let resizeFrame = null;
+let pendingPanelHeight = null;
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
 function normalizeApiBase(base) {
     return base.replace(/\/+$/, '');
@@ -33,6 +41,52 @@ function resolveApiBase() {
 const apiBase = resolveApiBase();
 const apiUrl = (path) => (apiBase ? `${apiBase}${path}` : path);
 
+const themeStorageKey = 'pathfinder-theme';
+const themes = ['tokyo-light', 'tokyo-midnight'];
+
+function applyTheme(theme, persist = true) {
+    const safeTheme = themes.includes(theme) ? theme : themes[0];
+    document.documentElement.setAttribute('data-theme', safeTheme);
+    if (themeToggle) {
+        themeToggle.setAttribute('aria-pressed', safeTheme === 'tokyo-midnight' ? 'true' : 'false');
+    }
+    if (persist) {
+        try {
+            localStorage.setItem(themeStorageKey, safeTheme);
+        } catch (error) {
+            // Ignore storage errors.
+        }
+    }
+}
+
+function initTheme() {
+    let stored = null;
+    try {
+        stored = localStorage.getItem(themeStorageKey);
+    } catch (error) {
+        stored = null;
+    }
+    if (stored && themes.includes(stored)) {
+        applyTheme(stored, false);
+        return;
+    }
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(prefersDark ? 'tokyo-midnight' : 'tokyo-light', false);
+}
+
+if (themeToggle) {
+    themeToggle.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme');
+        const next = current === 'tokyo-midnight' ? 'tokyo-light' : 'tokyo-midnight';
+        applyTheme(next);
+    });
+}
+
+initTheme();
+updateJsonHighlight();
+syncJsonHighlight();
+initPanelResize();
+
 const exampleJSON = `{
   "name": {"first": "Tom", "last": "Anderson"},
   "age": 37,
@@ -52,8 +106,21 @@ textarea.addEventListener('keyup', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         handleClick(e);
     }
+    updateJsonSelectionState();
 });
-textarea.addEventListener('input', schedulePlaygroundUpdate);
+textarea.addEventListener('select', updateJsonSelectionState);
+textarea.addEventListener('mouseup', updateJsonSelectionState);
+textarea.addEventListener('blur', () => {
+    if (jsonInputWrapper) {
+        jsonInputWrapper.classList.remove('has-selection');
+    }
+});
+textarea.addEventListener('input', () => {
+    scheduleJsonHighlight();
+    schedulePlaygroundUpdate();
+    updateJsonSelectionState();
+});
+textarea.addEventListener('scroll', syncJsonHighlight);
 optPipe.addEventListener('change', () => {
     if (lastPickedOffset !== null) {
         requestPaths(lastPickedOffset);
@@ -74,12 +141,16 @@ clearBtn.addEventListener('click', () => {
     pathItemsContainer.innerHTML = '<div class="placeholder">Click anywhere in the JSON to see paths</div>';
     lastPickedOffset = null;
     clearPlaygroundResult();
+    updateJsonHighlight();
+    syncJsonHighlight();
 });
 
 exampleBtn.addEventListener('click', () => {
     textarea.value = exampleJSON;
     lastPickedOffset = null;
     schedulePlaygroundUpdate();
+    updateJsonHighlight();
+    syncJsonHighlight();
 });
 
 // Auto-format on paste
@@ -119,14 +190,23 @@ function clearPlaygroundResult() {
 
 // Main click handler
 async function handleClick() {
-    const offset = textarea.selectionStart;
-    await requestPaths(offset);
+    const charOffset = textarea.selectionStart;
+    const byteOffset = getByteOffset(textarea.value, charOffset);
+
+    // Debug logging
+    console.log('=== Click Debug ===');
+    console.log('Character offset:', charOffset);
+    console.log('Byte offset:', byteOffset);
+    console.log('Character at position:', textarea.value[charOffset]);
+    console.log('Context:', textarea.value.substring(Math.max(0, charOffset - 20), Math.min(textarea.value.length, charOffset + 20)));
+
+    await requestPaths(byteOffset);
 }
 
 async function requestPaths(offset) {
-    const json = textarea.value.trim();
+    const rawJson = textarea.value;
 
-    if (!json) {
+    if (!rawJson.trim()) {
         pathItemsContainer.innerHTML = '<div class="placeholder">Enter some JSON first</div>';
         lastPickedOffset = null;
         return;
@@ -141,7 +221,7 @@ async function requestPaths(offset) {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                json: json,
+                json: rawJson,
                 offset: offset,
                 options: {
                     includePipeForm: optPipe.checked,
@@ -251,10 +331,10 @@ function copyPath(path, button) {
 
 // Test path with gjson
 async function testPath(path, resultId) {
-    const json = textarea.value.trim();
+    const rawJson = textarea.value;
     const resultDiv = document.getElementById(resultId);
 
-    if (!json) {
+    if (!rawJson.trim()) {
         resultDiv.innerHTML = '<div class="test-result error">No JSON to test against</div>';
         return;
     }
@@ -266,7 +346,7 @@ async function testPath(path, resultId) {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                json: json,
+                json: rawJson,
                 path: path
             })
         });
@@ -307,6 +387,279 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+function compactJson(rawValue) {
+    if (typeof rawValue !== 'string') {
+        return '';
+    }
+    if (rawValue.length > 200000) {
+        return rawValue;
+    }
+    try {
+        return JSON.stringify(JSON.parse(rawValue));
+    } catch (error) {
+        return rawValue;
+    }
+}
+
+function updateJsonSelectionState() {
+    if (!jsonInputWrapper) {
+        return;
+    }
+    const hasSelection = textarea.selectionStart !== textarea.selectionEnd;
+    jsonInputWrapper.classList.toggle('has-selection', hasSelection);
+}
+
+function getByteOffset(text, codeUnitOffset) {
+    if (!text || codeUnitOffset <= 0) {
+        return 0;
+    }
+    if (codeUnitOffset >= text.length) {
+        codeUnitOffset = text.length;
+    }
+
+    // Fast path: check if the string is pure ASCII up to the offset
+    let isPureASCII = true;
+    for (let i = 0; i < codeUnitOffset && isPureASCII; i++) {
+        if (text.charCodeAt(i) >= 128) {
+            isPureASCII = false;
+        }
+    }
+
+    // For pure ASCII, byte offset equals character offset
+    if (isPureASCII) {
+        return codeUnitOffset;
+    }
+
+    // For non-ASCII, manually count UTF-8 bytes without creating substrings
+    let byteCount = 0;
+    for (let i = 0; i < codeUnitOffset; i++) {
+        const code = text.charCodeAt(i);
+
+        // Handle UTF-16 surrogate pairs (characters beyond U+FFFF)
+        if (code >= 0xD800 && code <= 0xDBFF) {
+            // High surrogate - check for valid low surrogate
+            if (i + 1 < codeUnitOffset) {
+                const next = text.charCodeAt(i + 1);
+                if (next >= 0xDC00 && next <= 0xDFFF) {
+                    // Valid surrogate pair encodes to 4 bytes in UTF-8
+                    byteCount += 4;
+                    i++; // Skip the low surrogate in next iteration
+                    continue;
+                }
+            }
+        }
+
+        // Calculate UTF-8 byte length for this character
+        if (code < 0x80) {
+            byteCount += 1; // 1-byte character (ASCII)
+        } else if (code < 0x800) {
+            byteCount += 2; // 2-byte character
+        } else {
+            byteCount += 3; // 3-byte character
+        }
+    }
+
+    return byteCount;
+}
+
+function highlightJson(source) {
+    if (typeof source !== 'string') {
+        return '';
+    }
+
+    const maxHighlightLength = 200000;
+    if (source.length > maxHighlightLength) {
+        return escapeHtml(source);
+    }
+
+    let output = '';
+    let buffer = '';
+    let i = 0;
+    const length = source.length;
+
+    const flushBuffer = () => {
+        if (!buffer) {
+            return;
+        }
+        output += escapeHtml(buffer);
+        buffer = '';
+    };
+
+    while (i < length) {
+        const ch = source[i];
+
+        if (ch === '"') {
+            flushBuffer();
+            let j = i + 1;
+            let escaped = false;
+            while (j < length) {
+                const cj = source[j];
+                if (escaped) {
+                    escaped = false;
+                    j++;
+                    continue;
+                }
+                if (cj === '\\') {
+                    escaped = true;
+                    j++;
+                    continue;
+                }
+                if (cj === '"') {
+                    j++;
+                    break;
+                }
+                j++;
+            }
+            const rawString = source.slice(i, j);
+            let k = j;
+            while (k < length && /\s/.test(source[k])) {
+                k++;
+            }
+            const isKey = k < length && source[k] === ':';
+            const className = isKey ? 'json-key' : 'json-string';
+            output += `<span class="${className}">${escapeHtml(rawString)}</span>`;
+            i = j;
+            continue;
+        }
+
+        if (ch === '-' || (ch >= '0' && ch <= '9')) {
+            flushBuffer();
+            let j = i + 1;
+            while (j < length && /[0-9eE+\-.]/.test(source[j])) {
+                j++;
+            }
+            const rawNumber = source.slice(i, j);
+            output += `<span class="json-number">${escapeHtml(rawNumber)}</span>`;
+            i = j;
+            continue;
+        }
+
+        if (source.startsWith('true', i)) {
+            flushBuffer();
+            output += '<span class="json-boolean">true</span>';
+            i += 4;
+            continue;
+        }
+
+        if (source.startsWith('false', i)) {
+            flushBuffer();
+            output += '<span class="json-boolean">false</span>';
+            i += 5;
+            continue;
+        }
+
+        if (source.startsWith('null', i)) {
+            flushBuffer();
+            output += '<span class="json-null">null</span>';
+            i += 4;
+            continue;
+        }
+
+        if (ch === '{' || ch === '}' || ch === '[' || ch === ']' || ch === ',' || ch === ':') {
+            flushBuffer();
+            output += `<span class="json-punc">${escapeHtml(ch)}</span>`;
+            i++;
+            continue;
+        }
+
+        buffer += ch;
+        i++;
+    }
+
+    flushBuffer();
+    return output;
+}
+
+function updateJsonHighlight() {
+    if (!jsonHighlight) {
+        return;
+    }
+    const value = textarea.value || '';
+    const highlighted = highlightJson(value);
+    jsonHighlight.innerHTML = highlighted + (value.endsWith('\n') ? '\n' : '');
+}
+
+function syncJsonHighlight() {
+    if (!jsonHighlight) {
+        return;
+    }
+    jsonHighlight.scrollTop = textarea.scrollTop;
+    jsonHighlight.scrollLeft = textarea.scrollLeft;
+}
+
+function scheduleJsonHighlight() {
+    if (!jsonHighlight) {
+        return;
+    }
+    if (highlightFrame) {
+        return;
+    }
+    highlightFrame = window.requestAnimationFrame(() => {
+        highlightFrame = null;
+        updateJsonHighlight();
+        syncJsonHighlight();
+    });
+}
+
+function initPanelResize() {
+    if (!resizeHandle) {
+        return;
+    }
+
+    resizeHandle.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        resizeHandle.setPointerCapture(event.pointerId);
+        const startY = event.clientY;
+        const startHeight = getPanelHeight();
+
+        document.body.classList.add('resizing-panels');
+
+        const handleMove = (moveEvent) => {
+            const delta = moveEvent.clientY - startY;
+            const nextHeight = clampPanelHeight(startHeight + delta);
+            schedulePanelHeight(nextHeight);
+        };
+
+        const handleUp = () => {
+            document.body.classList.remove('resizing-panels');
+            resizeHandle.releasePointerCapture(event.pointerId);
+            window.removeEventListener('pointermove', handleMove);
+            window.removeEventListener('pointerup', handleUp);
+            window.removeEventListener('pointercancel', handleUp);
+        };
+
+        window.addEventListener('pointermove', handleMove);
+        window.addEventListener('pointerup', handleUp);
+        window.addEventListener('pointercancel', handleUp);
+    });
+}
+
+function getPanelHeight() {
+    const computed = getComputedStyle(document.documentElement).getPropertyValue('--panel-height');
+    const value = parseFloat(computed);
+    return Number.isNaN(value) ? 500 : value;
+}
+
+function clampPanelHeight(height) {
+    const minHeight = 280;
+    return Math.max(minHeight, height);
+}
+
+function schedulePanelHeight(height) {
+    pendingPanelHeight = height;
+    if (resizeFrame) {
+        return;
+    }
+    resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = null;
+        if (pendingPanelHeight === null) {
+            return;
+        }
+        document.documentElement.style.setProperty('--panel-height', `${pendingPanelHeight}px`);
+        pendingPanelHeight = null;
+    });
 }
 
 function formatLabel(text) {
@@ -408,6 +761,8 @@ function formatJSON(silent = false) {
         }
 
         schedulePlaygroundUpdate();
+        updateJsonHighlight();
+        syncJsonHighlight();
 
         if (!silent) {
             // Visual feedback
@@ -426,9 +781,9 @@ function formatJSON(silent = false) {
 // Execute manual GJSON path in playground
 async function executeManualPath() {
     const path = manualPathInput.value.trim();
-    const json = textarea.value.trim();
+    const rawJson = textarea.value;
 
-    if (!json || !path) {
+    if (!rawJson.trim() || !path) {
         clearPlaygroundResult();
         return;
     }
@@ -440,7 +795,7 @@ async function executeManualPath() {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                json: json,
+                json: rawJson,
                 path: path
             })
         });
@@ -469,25 +824,29 @@ function displayPlaygroundResult(result, path) {
     if (result.exists) {
         // Try to pretty-print if it's JSON
         let displayValue = result.value;
+        let parsedValue = null;
+        let hasParsed = false;
         try {
-            const parsed = JSON.parse(result.value);
-            displayValue = JSON.stringify(parsed, null, 2);
+            parsedValue = JSON.parse(result.value);
+            displayValue = JSON.stringify(parsedValue, null, 2);
+            hasParsed = true;
         } catch (e) {
             // Not JSON, display as-is
         }
 
         html += '<div class="result-value">';
-        html += escapeHtml(displayValue);
+        html += highlightJson(displayValue);
         html += '</div>';
 
-        if (result.value !== displayValue) {
+        const rawValue = hasParsed ? JSON.stringify(parsedValue) : compactJson(result.value);
+        if (rawValue !== displayValue) {
             html += '<div class="result-raw">';
             html += '<div class="result-raw-label">Raw:</div>';
-            html += escapeHtml(result.value);
+            html += highlightJson(rawValue);
             html += '</div>';
         }
     } else {
-        html += '<div class="result-value" style="color: #999; font-style: italic;">Path does not exist in the JSON</div>';
+        html += '<div class="result-value result-empty">Path does not exist in the JSON</div>';
     }
 
     playgroundResult.innerHTML = html;

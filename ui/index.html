@@ -9,10 +9,31 @@
 <body>
     <div class="container">
         <header>
+            <div class="header-controls">
+                <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme" aria-pressed="false">
+                    <span class="theme-icon theme-icon-sun" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"></circle>
+                            <line x1="12" y1="2.5" x2="12" y2="6" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="12" y1="18" x2="12" y2="21.5" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="2.5" y1="12" x2="6" y2="12" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="18" y1="12" x2="21.5" y2="12" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="4.6" y1="4.6" x2="7" y2="7" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="17" y1="17" x2="19.4" y2="19.4" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="17" y1="7" x2="19.4" y2="4.6" stroke="currentColor" stroke-width="2"></line>
+                            <line x1="4.6" y1="19.4" x2="7" y2="17" stroke="currentColor" stroke-width="2"></line>
+                        </svg>
+                    </span>
+                    <span class="theme-icon theme-icon-moon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                            <path d="M15.5 3.5a8 8 0 1 0 5 13.5 9 9 0 0 1-5-13.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+                        </svg>
+                    </span>
+                </button>
+            </div>
             <h1>GJSON Pathfinder</h1>
             <p class="subtitle">Click anywhere in the JSON to generate GJSON paths</p>
         </header>
-
         <div class="content">
             <div class="editor-section">
                 <div class="section-header">
@@ -23,7 +44,9 @@
                         <button id="example-btn" class="secondary-btn">Load Example</button>
                     </div>
                 </div>
-                <textarea id="json-input" spellcheck="false" placeholder='Enter JSON here, e.g., {"name": "Tom", "age": 37}'>{
+                <div class="json-input-wrapper">
+                    <div id="json-highlight" class="json-highlight" aria-hidden="true"></div>
+                    <textarea id="json-input" spellcheck="false" placeholder='Enter JSON here, e.g., {"name": "Tom", "age": 37}'>{
   "name": {"first": "Tom", "last": "Anderson"},
   "age": 37,
   "children": ["Sara", "Alex", "Jack"],
@@ -34,6 +57,7 @@
     {"first": "Jane", "last": "Murphy", "age": 47, "nets": ["ig", "tw"]}
   ]
 }</textarea>
+                </div>
             </div>
 
             <div class="results-section">
@@ -80,6 +104,14 @@
                 </div>
             </div>
         </div>
+
+        <div
+            id="panel-resize"
+            class="panel-resize"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize panels"
+        ></div>
 
         <footer>
             <p>
