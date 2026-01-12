@@ -15,7 +15,12 @@ const jsonInputWrapper = textarea ? textarea.closest('.json-input-wrapper') : nu
 const resizeHandle = document.getElementById('panel-resize');
 const drawerToggle = document.getElementById('drawer-toggle');
 const drawerClose = document.getElementById('drawer-close');
+const searchInput = document.getElementById('search-input');
+const caseToggle = document.getElementById('case-toggle');
 let playgroundTimer = null;
+let searchTimer = null;
+let searchAbortController = null;
+let caseSensitive = false;
 let lastPickedOffset = null;
 let highlightFrame = null;
 let resizeFrame = null;
@@ -208,6 +213,22 @@ textarea.addEventListener('paste', (e) => {
 
 // Playground: Auto-run path tests
 manualPathInput.addEventListener('input', schedulePlaygroundUpdate);
+
+// Search: Auto-search on input
+if (searchInput) {
+    searchInput.addEventListener('input', scheduleSearch);
+}
+
+// Case sensitivity toggle
+if (caseToggle) {
+    caseToggle.addEventListener('click', () => {
+        caseSensitive = !caseSensitive;
+        caseToggle.setAttribute('aria-pressed', caseSensitive ? 'true' : 'false');
+        if (searchInput && searchInput.value.trim()) {
+            scheduleSearch();
+        }
+    });
+}
 
 function schedulePlaygroundUpdate() {
     if (playgroundTimer) {
@@ -896,4 +917,249 @@ function displayPlaygroundResult(result, path) {
 
     playgroundResult.innerHTML = html;
     playgroundResult.className = 'playground-result has-result';
+}
+
+// Search functionality
+function scheduleSearch() {
+    if (searchTimer) {
+        clearTimeout(searchTimer);
+    }
+
+    if (searchAbortController) {
+        searchAbortController.abort();
+        searchAbortController = null;
+    }
+
+    const query = searchInput.value.trim();
+    const json = textarea.value.trim();
+
+    if (!query || !json) {
+        pathItemsContainer.innerHTML = '<div class="placeholder">Click anywhere in the JSON to see paths</div>';
+        return;
+    }
+
+    pathItemsContainer.innerHTML = '<div class="placeholder">Searching...</div>';
+
+    searchTimer = setTimeout(() => {
+        searchTimer = null;
+        performSearch(query);
+    }, 250);
+}
+
+async function performSearch(query) {
+    const json = textarea.value;
+
+    if (!json.trim()) {
+        pathItemsContainer.innerHTML = '<div class="placeholder">Enter some JSON first</div>';
+        return;
+    }
+
+    const matches = findAllMatches(json, query);
+
+    if (matches.length === 0) {
+        pathItemsContainer.innerHTML = '<div class="placeholder">No matches found</div>';
+        return;
+    }
+
+    searchAbortController = new AbortController();
+    const signal = searchAbortController.signal;
+
+    const maxMatches = 50;
+    const limitedMatches = matches.slice(0, maxMatches);
+    const truncated = matches.length > maxMatches;
+
+    try {
+        const results = await Promise.all(
+            limitedMatches.map(async (match) => {
+                try {
+                    const response = await fetch(apiUrl('/api/find'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            json: json,
+                            offset: match.byteOffset,
+                            options: {
+                                includePipeForm: false,
+                                includeQueryTemplates: false,
+                                maxPathVariants: 1,
+                                preferArrayQueries: false
+                            }
+                        }),
+                        signal: signal
+                    });
+                    const result = await response.json();
+                    return {
+                        ...match,
+                        path: result.path,
+                        error: result.error
+                    };
+                } catch (err) {
+                    if (err.name === 'AbortError') {
+                        throw err;
+                    }
+                    return { ...match, error: err.message };
+                }
+            })
+        );
+
+        if (signal.aborted) {
+            return;
+        }
+
+        displaySearchResults(results, query, truncated, matches.length);
+    } catch (err) {
+        if (err.name === 'AbortError') {
+            return;
+        }
+        pathItemsContainer.innerHTML = `<div class="error">Search error: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function findAllMatches(json, query) {
+    const matches = [];
+    const searchQuery = caseSensitive ? query : query.toLowerCase();
+    const searchJson = caseSensitive ? json : json.toLowerCase();
+
+    let searchStart = 0;
+    while (searchStart < json.length) {
+        const charIndex = searchJson.indexOf(searchQuery, searchStart);
+        if (charIndex === -1) {
+            break;
+        }
+
+        const byteOffset = getByteOffset(json, charIndex);
+        const contextStart = Math.max(0, charIndex - 15);
+        const contextEnd = Math.min(json.length, charIndex + query.length + 15);
+        let context = json.substring(contextStart, contextEnd);
+        if (contextStart > 0) context = '...' + context;
+        if (contextEnd < json.length) context = context + '...';
+
+        matches.push({
+            charIndex: charIndex,
+            byteOffset: byteOffset,
+            matchedText: json.substring(charIndex, charIndex + query.length),
+            context: context
+        });
+
+        searchStart = charIndex + 1;
+    }
+
+    return matches;
+}
+
+function displaySearchResults(results, query, truncated, totalMatches) {
+    const validResults = results.filter(r => r.path && !r.error);
+    const uniquePaths = new Map();
+
+    for (const result of validResults) {
+        if (!uniquePaths.has(result.path)) {
+            uniquePaths.set(result.path, []);
+        }
+        uniquePaths.get(result.path).push(result);
+    }
+
+    // Detect array patterns and generate "collect all" paths
+    const collectAllPaths = findCollectAllPaths(Array.from(uniquePaths.keys()));
+
+    let html = '';
+
+    if (truncated) {
+        html += `<div class="search-info">Showing first ${results.length} of ${totalMatches} matches</div>`;
+    } else {
+        html += `<div class="search-info">${validResults.length} match${validResults.length !== 1 ? 'es' : ''} for "${escapeHtml(query)}"</div>`;
+    }
+
+    // Show "collect all" paths first if any
+    for (const collectPath of collectAllPaths) {
+        const encodedPath = encodeURIComponent(collectPath);
+        const itemId = 'path-' + Math.random().toString(36).slice(2, 11);
+
+        html += `
+            <div class="path-item collect-all">
+                <span class="label">Collect all</span>
+                <code>${escapeHtml(collectPath)}</code>
+                <div class="search-context">Returns all matching values</div>
+                <div class="actions">
+                    <div class="action-group">
+                        <button class="copy-btn" data-path="${encodedPath}">Copy</button>
+                        <button class="playground-btn" data-path="${encodedPath}">Play</button>
+                    </div>
+                </div>
+                <div id="${itemId}" class="auto-test" data-path="${encodedPath}">
+                    <div class="test-result">Checking...</div>
+                </div>
+            </div>
+        `;
+    }
+
+    for (const [path, pathResults] of uniquePaths) {
+        const displayPath = path === '' ? '(root)' : path;
+        const encodedPath = encodeURIComponent(path);
+        const itemId = 'path-' + Math.random().toString(36).slice(2, 11);
+
+        html += `
+            <div class="path-item search-result">
+                <span class="label">Search result</span>
+                <code>${escapeHtml(displayPath)}</code>
+                <div class="search-context">${escapeHtml(pathResults[0].context)}</div>
+                <div class="actions">
+                    <div class="action-group">
+                        <button class="copy-btn" data-path="${encodedPath}">Copy</button>
+                        <button class="playground-btn" data-path="${encodedPath}">Play</button>
+                    </div>
+                </div>
+                <div id="${itemId}" class="auto-test" data-path="${encodedPath}">
+                    <div class="test-result">Checking...</div>
+                </div>
+            </div>
+        `;
+    }
+
+    if (!html || uniquePaths.size === 0) {
+        html = '<div class="placeholder">No valid paths found</div>';
+    }
+
+    pathItemsContainer.innerHTML = html;
+    runAutoTests();
+}
+
+// Find patterns like array.0.field, array.1.field and generate array.#.field
+function findCollectAllPaths(paths) {
+    const collectPaths = new Set();
+
+    const indexPattern = /^(.+)\.(\d+)\.(.+)$/;
+    const indexPatternEnd = /^(.+)\.(\d+)$/;
+
+    const groupedByPattern = new Map();
+
+    for (const path of paths) {
+        let match = path.match(indexPattern);
+        if (match) {
+            const [, prefix, , suffix] = match;
+            const pattern = `${prefix}.#.${suffix}`;
+            if (!groupedByPattern.has(pattern)) {
+                groupedByPattern.set(pattern, []);
+            }
+            groupedByPattern.get(pattern).push(path);
+            continue;
+        }
+
+        match = path.match(indexPatternEnd);
+        if (match) {
+            const [, prefix] = match;
+            const pattern = `${prefix}.#`;
+            if (!groupedByPattern.has(pattern)) {
+                groupedByPattern.set(pattern, []);
+            }
+            groupedByPattern.get(pattern).push(path);
+        }
+    }
+
+    for (const [pattern, matchingPaths] of groupedByPattern) {
+        if (matchingPaths.length >= 2) {
+            collectPaths.add(pattern);
+        }
+    }
+
+    return Array.from(collectPaths);
 }
